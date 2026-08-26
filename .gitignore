@@ -51,6 +51,7 @@
 # Step 4: Allow each software dir (top level only)
 !/gimp/
 !/blender/
+!/newton-lab/
 !/inkscape/
 !/audacity/
 !/libreoffice/
@@ -112,6 +113,8 @@
 /gimp/.*
 /blender/*
 /blender/.*
+/newton-lab/*
+/newton-lab/.*
 /inkscape/*
 /inkscape/.*
 /audacity/*
@@ -228,6 +231,7 @@
 # Step 6: ...except agent-harness/
 !/gimp/agent-harness/
 !/blender/agent-harness/
+!/newton-lab/agent-harness/
 !/inkscape/agent-harness/
 !/audacity/agent-harness/
 !/wavetone/
