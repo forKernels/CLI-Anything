@@ -44,7 +44,7 @@ def _resolve_cli(name):
     return [sys.executable, "-m", "cli_anything.newton_lab"]
 
 
-CLI = _resolve_cli("newton-cli")
+CLI = _resolve_cli("newton-lab-cli")
 
 
 def run_cli(args, check=True, timeout=1800):
