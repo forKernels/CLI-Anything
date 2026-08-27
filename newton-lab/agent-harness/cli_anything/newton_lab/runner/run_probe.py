@@ -97,11 +97,17 @@ def _bounce(sim, wp, newton, spec):
     """How high a body came back up, against how high it should have.
 
     An elastic collision returns restitution^2 of the drop height, so that is
-    the ideal. It is very likely NOT what this build produces: counted across
-    newton's solver packages, mujoco and vbd reference restitution zero times,
-    and both were measured returning 0.002 m of an ideal 0.640. The control
-    reaching the model and the solver READING it are different facts, and this
-    probe is what tells them apart.
+    the ideal. The control reaching the model and the solver READING it are
+    different facts, and this probe is what tells them apart.
+
+    Two routes reach a solver, and reporting only the first was wrong for a
+    release. XPBD, SemiImplicit and Kamino read `shape_material_restitution`
+    directly - that is sim.RESTITUTION_SOLVERS. MuJoCo references restitution
+    nowhere in its whole package and bounces anyway, because the add-on
+    converts the value into a contact solref dampratio after construction. A
+    result that said `solver_reads_restitution: false` beside a real rebound
+    was answering a narrower question than the one it looked like it answered,
+    so `restitution_route` says which mechanism was used.
     """
     trace = _trace(sim, wp, newton, spec)
     zs = trace["z"]
@@ -131,6 +137,7 @@ def _bounce(sim, wp, newton, spec):
             (peak - rest) / ideal_rebound if ideal_rebound > 1e-9 else None
         ),
         "solver_reads_restitution": trace["solver"] in _RESTITUTION_SOLVERS(sim),
+        "restitution_route": _restitution_route(sim, trace["solver"]),
         **_common(trace, spec),
     }
 
@@ -146,6 +153,22 @@ def _RESTITUTION_SOLVERS(sim):
         return set(sim.RESTITUTION_SOLVERS)
     except AttributeError:
         return set()
+
+
+def _restitution_route(sim, solver):
+    """How restitution reaches this solver: "field", "mujoco_solref", or None.
+
+    Derived from the add-on rather than restated here, so the two cannot drift:
+    the field route is sim.RESTITUTION_SOLVERS, and the solref route exists for
+    SolverMuJoCo exactly when sim.apply_mujoco_restitution does. A sim.py
+    without that function predates the conversion and MuJoCo really does ignore
+    the value on it.
+    """
+    if solver in _RESTITUTION_SOLVERS(sim):
+        return "field"
+    if solver == "SolverMuJoCo" and hasattr(sim, "apply_mujoco_restitution"):
+        return "mujoco_solref"
+    return None
 
 
 def _common(trace, spec):

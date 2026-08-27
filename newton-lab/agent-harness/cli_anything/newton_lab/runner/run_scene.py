@@ -323,7 +323,13 @@ def _build_solver(sim, newton, model, spec, bodies, floor):
     if cls is None:
         raise RuntimeError("SolverMuJoCo is not in this newton build")
     solver = sim.call_flexible(cls, model, **extra)
-    note = sim.apply_mujoco_restitution(solver, model)
+    # Same dt as the make_stepper path, and for the same reason - see
+    # _substep_dt. This path exists only to vary the buffer sizes, so it must
+    # not also vary the contact stability underneath them.
+    note = sim.call_flexible(
+        sim.apply_mujoco_restitution, solver, model,
+        dt=_substep_dt(sim, spec),
+    )
     stepper = sim.Stepper(model, rigid=solver, name="SolverMuJoCo")
     return (
         stepper, "SolverMuJoCo", [note] if note else [],
@@ -335,12 +341,49 @@ def _build_solver(sim, newton, model, spec, bodies, floor):
     )
 
 
+def _substep_dt(sim, spec):
+    """Seconds in one solver substep, as sim.py computes it.
+
+    NOT optional, and omitting it is not a smaller version of passing it.
+    `apply_mujoco_restitution` writes the contact dampratio unconditionally but
+    scales the solref TIMECONST only when it is given a dt - and the timeconst
+    is the half that keeps the contact from gaining energy. Omit it and bounce
+    is switched on with its stability term left at MuJoCo's default, which is a
+    configuration no bake ever runs.
+
+    Measured, sphere r=0.2 at restitution 0.7, elastic ideal 0.392 m of rebound:
+
+        substeps        dt passed        dt omitted
+               2            0.324           185.311
+               4            0.371             0.000
+               8            0.383            23.527
+              16            0.374             0.262
+              32            0.379             0.352
+
+    The right-hand column is this harness reporting a 20x-ideal rebound as the
+    add-on's behaviour, on a build whose own gate sweeps 2..32 and passes.
+    """
+    fps, substeps = float(spec["fps"]), int(spec["substeps"])
+    # sim.substep_dt is the add-on's single authority for this number, so ask
+    # it rather than restate it. The fallback is the same arithmetic, for a
+    # sim.py old enough not to have named it yet - which is a build that also
+    # has no dt keyword to receive it, so nothing is lost by not saying so.
+    fn = getattr(sim, "substep_dt", None)
+    if fn is None:
+        return 1.0 / (max(fps, 1.0) * max(substeps, 1))
+    return fn(fps, substeps)
+
+
 def _via_make_stepper(sim, newton, model, spec, bodies, planar):
     # Through call_flexible so an older sim.py without planar_colliders drops
     # the keyword and SAYS SO in dropped_keywords, rather than raising a
     # TypeError that names nothing useful. The keyword arrived in sim.py on
     # 2026-08-26; a result carrying that drop was measured against a build
     # that could not make this decision at all.
+    #
+    # dt rides the same route for the same reason: a sim.py without it predates
+    # the stable-bounce fix, and a dropped dt in the result is exactly the
+    # signal that the numbers below it are the unstable kind.
     return sim.call_flexible(
         sim.make_stepper,
         newton, spec["solver"].upper(), model,
@@ -348,6 +391,7 @@ def _via_make_stepper(sim, newton, model, spec, bodies, planar):
         iterations=int(spec["iterations"]),
         rigid_bodies=tuple(bodies),
         planar_colliders=tuple(planar),
+        dt=_substep_dt(sim, spec),
     )
 
 
