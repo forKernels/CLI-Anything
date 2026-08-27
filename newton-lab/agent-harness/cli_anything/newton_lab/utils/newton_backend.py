@@ -90,7 +90,7 @@ def find_python(explicit=None):
                 return candidate
             raise RuntimeError(
                 f"Configured Python does not exist: {candidate}\n"
-                f"Set a real one with: newton-cli config set python <path>"
+                f"Set a real one with: newton-lab-cli config set python <path>"
             )
 
     found = []
@@ -103,7 +103,7 @@ def find_python(explicit=None):
         "Blender's Python was not found, and it is a hard dependency: newton "
         "and warp live in the interpreter Blender uses, not in this one.\n"
         "Set it with:\n"
-        "  newton-cli config set python "
+        "  newton-lab-cli config set python "
         r'"C:\Program Files\Blender Foundation\Blender 5.2\5.2\python\bin\python.exe"'
         f"\nor export {ENV_PYTHON}."
     )
@@ -151,7 +151,7 @@ def find_newton_lab(explicit=None):
         "Newton Lab's sim.py was not found. It is how this harness drives "
         "newton - in particular sim.make_pipeline, which sizes the rigid "
         "contact buffer that newton's own default undersizes.\n"
-        "Set it with: newton-cli config set newton_lab <repo root>\n"
+        "Set it with: newton-lab-cli config set newton_lab <repo root>\n"
         f"or export {ENV_LAB}."
     )
 
@@ -185,7 +185,7 @@ def invoke(command, payload, *, python=None, deps=None, newton_lab=None,
     if device:
         request["device"] = device
 
-    tmp = tempfile.mkdtemp(prefix="newton-cli-")
+    tmp = tempfile.mkdtemp(prefix="newton-lab-cli-")
     request_path = os.path.join(tmp, "request.json")
     result_path = os.path.join(tmp, "result.json")
     try:

@@ -32,7 +32,7 @@ HANDLERS = {
 
 
 def main():
-    ap = argparse.ArgumentParser(description="newton-cli engine runner")
+    ap = argparse.ArgumentParser(description="newton-lab-cli engine runner")
     ap.add_argument("--request", required=True, help="request JSON file")
     ap.add_argument("--out", required=True, help="result JSON file")
     args = ap.parse_args()

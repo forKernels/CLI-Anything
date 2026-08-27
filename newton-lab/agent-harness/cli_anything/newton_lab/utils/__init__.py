@@ -1,1 +1,1 @@
-"""newton-cli utilities."""
+"""newton-lab-cli utilities."""

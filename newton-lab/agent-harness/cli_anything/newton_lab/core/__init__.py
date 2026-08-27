@@ -1,1 +1,1 @@
-"""newton-cli core modules. Pure Python: no newton, no warp, no bpy."""
+"""newton-lab-cli core modules. Pure Python: no newton, no warp, no bpy."""

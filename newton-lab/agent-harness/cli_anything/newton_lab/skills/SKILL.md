@@ -9,7 +9,7 @@ description: >-
 
 # cli-anything-newton-lab
 
-`newton-cli` drives a real NVIDIA Newton build so an agent never has to write a
+`newton-lab-cli` drives a real NVIDIA Newton build so an agent never has to write a
 throwaway simulation script to answer one question.
 
 It exists because Newton fails **quietly**:
@@ -32,9 +32,9 @@ pip install cli-anything-newton-lab
 
 | Setting | What | How to set |
 |---|---|---|
-| `python` | Blender's `python.exe`, the interpreter that has newton and warp | `newton-cli config set python <path>` |
-| `deps` | the directory holding newton, warp, mujoco | `newton-cli config set deps <path>` |
-| `newton_lab` | the Newton Lab repo root, whose `src/newton_lab/sim.py` drives the engine | `newton-cli config set newton_lab <path>` |
+| `python` | Blender's `python.exe`, the interpreter that has newton and warp | `newton-lab-cli config set python <path>` |
+| `deps` | the directory holding newton, warp, mujoco | `newton-lab-cli config set deps <path>` |
+| `newton_lab` | the Newton Lab repo root, whose `src/newton_lab/sim.py` drives the engine | `newton-lab-cli config set newton_lab <path>` |
 
 Also `--python` / `--deps` / `--newton-lab`, or `NEWTON_CLI_PYTHON`,
 `NEWTON_CLI_DEPS`, `NEWTON_CLI_NEWTON_LAB`.
@@ -45,7 +45,7 @@ be. The build that matters is the one Blender loads.
 **First call, always:**
 
 ```bash
-newton-cli --json info check     # runs no simulation; names any wrong setting
+newton-lab-cli --json info check     # runs no simulation; names any wrong setting
 ```
 
 ## Command Groups
@@ -105,7 +105,7 @@ Both take every `scene` flag.
 ### Is this keyword still real?
 
 ```bash
-newton-cli --json signature ModelBuilder.add_shape_box \
+newton-lab-cli --json signature ModelBuilder.add_shape_box \
     --accepts density,mu,restitution
 ```
 
@@ -119,23 +119,23 @@ Three sweeps, in this order. Each rules out one cause.
 
 ```bash
 # tunnelling? substeps cure tunnelling and nothing else
-newton-cli scene --bodies 12 --size 0.016 --floor mesh \
+newton-lab-cli scene --bodies 12 --size 0.016 --floor mesh \
     --sweep substeps --values 8,16,32
 
 # a size floor? below a threshold nothing helps but scale
-newton-cli scene --bodies 12 --floor mesh \
+newton-lab-cli scene --bodies 12 --floor mesh \
     --sweep size --values 0.016,0.018,0.026
 
 # the collider itself? the same bodies on four different floors
-newton-cli scene --bodies 12 --size 0.016 \
+newton-lab-cli scene --bodies 12 --size 0.016 \
     --sweep floor --values mesh,ground,plane,box
 ```
 
 ### The solver went non-finite - is it really the solver?
 
 ```bash
-newton-cli --json scene --bodies 48 --layout column --floor ground --frames 48
-newton-cli --json scene --bodies 48 --layout column --floor ground --frames 48 \
+newton-lab-cli --json scene --bodies 48 --layout column --floor ground --frames 48
+newton-lab-cli --json scene --bodies 48 --layout column --floor ground --frames 48 \
     --njmax 64 --nconmax 64
 ```
 
@@ -145,7 +145,7 @@ overflowed - the run is a buffer problem wearing a solver problem's clothes.
 ### Does bounce work on this build?
 
 ```bash
-newton-cli --json probe bounce --shape SPHERE --size 0.4 --drop 1.0 \
+newton-lab-cli --json probe bounce --shape SPHERE --size 0.4 --drop 1.0 \
     --restitution 0.8
 ```
 

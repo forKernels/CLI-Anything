@@ -1,4 +1,4 @@
-# newton-cli
+# newton-lab-cli
 
 A command-line interface to an installed **NVIDIA Newton** physics build, for
 agents and for people who are tired of writing a throwaway script to answer one
@@ -28,17 +28,17 @@ Three things, and it will tell you which one is missing:
 
 Newton is **not** installed into the interpreter running this CLI, and must not
 be. The build that matters is the one a Blender add-on loads, in the
-interpreter that loads it. `newton-cli` runs an ordinary Python for the command
+interpreter that loads it. `newton-lab-cli` runs an ordinary Python for the command
 line and drives Blender's Python as a subprocess for the physics.
 
 ```bash
 pip install -e .
 
-newton-cli config set python "C:\Program Files\Blender Foundation\Blender 5.2\5.2\python\bin\python.exe"
-newton-cli config set deps "C:\_git\blender_deps"
-newton-cli config set newton_lab "C:\_git\NewtonLab"
+newton-lab-cli config set python "C:\Program Files\Blender Foundation\Blender 5.2\5.2\python\bin\python.exe"
+newton-lab-cli config set deps "C:\_git\blender_deps"
+newton-lab-cli config set newton_lab "C:\_git\NewtonLab"
 
-newton-cli info check          # is any of that wrong? runs no simulation
+newton-lab-cli info check          # is any of that wrong? runs no simulation
 ```
 
 Each is also `--python` / `--deps` / `--newton-lab`, or `NEWTON_CLI_PYTHON`,
@@ -55,7 +55,7 @@ Two things in particular are not optional:
   single box on a ground plane the estimate is 1000. An overflowed buffer
   silently drops contacts, so a harness that builds its own pipeline measures a
   *different* engine than a bake does and produces findings about nothing real.
-  `newton-cli info constants` reports both numbers side by side.
+  `newton-lab-cli info constants` reports both numbers side by side.
 - **`sim.call_flexible`** reports what a build would not accept. Those reports
   ride out in every result under `dropped_keywords`.
 
@@ -64,19 +64,19 @@ Two things in particular are not optional:
 ### `info` - what is installed
 
 ```bash
-newton-cli info check          # can the CLI reach the engine at all
-newton-cli info all --json     # everything below in one round trip
-newton-cli info versions       # newton, warp, mujoco, mujoco_warp, and whether
+newton-lab-cli info check          # can the CLI reach the engine at all
+newton-lab-cli info all --json     # everything below in one round trip
+newton-lab-cli info versions       # newton, warp, mujoco, mujoco_warp, and whether
                                #   the loaded newton is the bundled one
-newton-cli info devices        # every device warp can use
-newton-cli info solvers        # which solvers CONSTRUCT, each against a model
+newton-lab-cli info devices        # every device warp can use
+newton-lab-cli info solvers        # which solvers CONSTRUCT, each against a model
                                #   it will accept
-newton-cli info capabilities   # cloth CCD, triangle-triangle contact, MuJoCo
-newton-cli info geotypes       # newton's GeoType enum, with values
-newton-cli info mujoco-geoms   # which GeoTypes SolverMuJoCo can map
-newton-cli info constants      # the buffer and threshold constants a result
+newton-lab-cli info capabilities   # cloth CCD, triangle-triangle contact, MuJoCo
+newton-lab-cli info geotypes       # newton's GeoType enum, with values
+newton-lab-cli info mujoco-geoms   # which GeoTypes SolverMuJoCo can map
+newton-lab-cli info constants      # the buffer and threshold constants a result
                                #   has to be read against
-newton-cli info deps           # what pip put in the deps directory, with sizes
+newton-lab-cli info deps           # what pip put in the deps directory, with sizes
 ```
 
 `info solvers` builds each solver against a model it will accept - coloured for
@@ -87,10 +87,10 @@ was unprepared.
 ### `signature` - what keywords exist
 
 ```bash
-newton-cli signature solvers.SolverMuJoCo --accepts njmax,nconmax
-newton-cli signature ModelBuilder.add_shape_box --accepts density,mu,restitution
-newton-cli signature Mesh.build_sdf
-newton-cli signature --list
+newton-lab-cli signature solvers.SolverMuJoCo --accepts njmax,nconmax
+newton-lab-cli signature ModelBuilder.add_shape_box --accepts density,mu,restitution
+newton-lab-cli signature Mesh.build_sdf
+newton-lab-cli signature --list
 ```
 
 `--accepts` answers the question that matters at a call site: *would this
@@ -102,10 +102,10 @@ newton's default density for a whole release.
 ### `scene` - build it, step it, measure it
 
 ```bash
-newton-cli scene --bodies 48 --size 0.1 --layout column --floor ground
-newton-cli scene --bodies 12 --size 0.016 --floor mesh --sweep floor \
+newton-lab-cli scene --bodies 48 --size 0.1 --layout column --floor ground
+newton-lab-cli scene --bodies 12 --size 0.016 --floor mesh --sweep floor \
                  --values mesh,ground,plane,box
-newton-cli scene --bodies 48 --njmax 65536 --nconmax 32768
+newton-lab-cli scene --bodies 48 --njmax 65536 --nconmax 32768
 ```
 
 Reports retention, the lowest z reached, the frame a run went non-finite, the
@@ -126,18 +126,18 @@ Floor kind is the parameter that matters most and the one nobody varies by hand:
 
 ```bash
 # is it tunnelling?      substeps cure tunnelling and nothing else
-newton-cli scene --floor mesh --size 0.016 --sweep substeps --values 8,16,32
+newton-lab-cli scene --floor mesh --size 0.016 --sweep substeps --values 8,16,32
 # is it the size floor?  below a threshold, nothing helps but scale
-newton-cli scene --floor mesh --sweep size --values 0.016,0.018,0.026
+newton-lab-cli scene --floor mesh --sweep size --values 0.016,0.018,0.026
 # is it the collider?    the same bodies on four different floors
-newton-cli scene --size 0.016 --sweep floor --values mesh,ground,plane,box
+newton-lab-cli scene --size 0.016 --sweep floor --values mesh,ground,plane,box
 ```
 
 ### `probe` - one question, one number
 
 ```bash
-newton-cli probe rest   --shape SPHERE --size 0.4 --floor ground
-newton-cli probe bounce --shape SPHERE --size 0.4 --restitution 0.8 --drop 1.0
+newton-lab-cli probe rest   --shape SPHERE --size 0.4 --floor ground
+newton-lab-cli probe bounce --shape SPHERE --size 0.4 --restitution 0.8 --drop 1.0
 ```
 
 `rest` reports the settled height against the ideal (half the body's size), with
@@ -149,9 +149,9 @@ too much" are also distinguishable - both happen on this engine.
 ### `config` and `session`
 
 ```bash
-newton-cli config set python <path>     # python | deps | newton_lab
-newton-cli config get
-newton-cli session history -n 10        # the measurement history
+newton-lab-cli config set python <path>     # python | deps | newton_lab
+newton-lab-cli config get
+newton-lab-cli session history -n 10        # the measurement history
 ```
 
 ## For agents
@@ -182,5 +182,5 @@ The E2E suite **does not skip** when the engine is missing. See `tests/TEST.md`.
 
 ## REPL
 
-`newton-cli` with no subcommand enters an interactive session with history and
+`newton-lab-cli` with no subcommand enters an interactive session with history and
 completion. `help` lists the commands.

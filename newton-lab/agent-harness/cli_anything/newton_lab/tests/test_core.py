@@ -1,4 +1,4 @@
-"""Unit tests for the parts of newton-cli that do not touch the engine.
+"""Unit tests for the parts of newton-lab-cli that do not touch the engine.
 
 These run in any Python with click and pytest. Nothing here imports newton,
 warp or bpy - the same split sim.py itself follows, and what makes the scene

@@ -1,4 +1,4 @@
-# newton-cli Harness - Test Plan and Results
+# newton-lab-cli Harness - Test Plan and Results
 
 ## Test Inventory Plan
 
@@ -200,7 +200,7 @@ TestValueParsing::test_mixed_and_whitespace PASSED
 $ CLI_ANYTHING_FORCE_INSTALLED=1 python -m pytest \
       cli_anything/newton_lab/tests/test_full_e2e.py -v -s
 [_resolve_cli] Using installed command:
-    C:\Users\DiscoKid\AppData\Local\Programs\Python\Python312\Scripts\newton-cli.EXE
+    C:\Users\DiscoKid\AppData\Local\Programs\Python\Python312\Scripts\newton-lab-cli.EXE
 [engine] python:     C:\Program Files\Blender Foundation\Blender 5.2\5.2\python\bin\python.exe
 [engine] deps:       C:/_git/blender_deps
 [engine] newton_lab: C:\_git\NewtonLab

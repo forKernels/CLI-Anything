@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""newton-cli - interrogate and exercise an installed NVIDIA Newton build.
+"""newton-lab-cli - interrogate and exercise an installed NVIDIA Newton build.
 
 Newton's API surface moves between versions and its failures are quiet: a
 keyword a build does not accept is dropped rather than refused, an overflowed
@@ -8,10 +8,10 @@ falls through a floor has four different causes that look identical. Answering
 any of that by hand means writing a throwaway script, which is how it has
 mostly been done, badly.
 
-    newton-cli info all --json
-    newton-cli signature solvers.SolverMuJoCo --accepts njmax,nconmax --json
-    newton-cli scene --bodies 48 --floor mesh --njmax 65536 --json
-    newton-cli probe rest --shape SPHERE --floor ground --json
+    newton-lab-cli info all --json
+    newton-lab-cli signature solvers.SolverMuJoCo --accepts njmax,nconmax --json
+    newton-lab-cli scene --bodies 48 --floor mesh --njmax 65536 --json
+    newton-lab-cli probe rest --shape SPHERE --floor ground --json
 
 Runs under an ordinary Python. The engine runs in Blender's Python, which is
 where newton and warp actually live; see utils/newton_backend.py.
@@ -348,8 +348,10 @@ def scene_options(fn):
         click.option("--friction", type=float, default=None,
                      help="Coulomb mu, props and floor [0.5]."),
         click.option("--restitution", type=float, default=None,
-                     help="0-1 [0]. MuJoCo and VBD do not read it; see "
-                          "`probe bounce`."),
+                     help="0-1 [0]. VBD ignores it; MuJoCo reads no "
+                          "restitution field and gets bounce from a contact "
+                          "solref instead. `probe bounce` reports which route "
+                          "ran, as `restitution_route`."),
         click.option("--gravity", type=float, default=None,
                      help="m/s2 along Z [-9.81]."),
         click.option("--floor", default=None,
@@ -418,8 +420,8 @@ def scene(sweep_field, values, timeout, **kwargs):
     "it fell through the floor" and they are told apart by which parameter
     changes the outcome, so --sweep runs the same scene with one field varied:
 
-        newton-cli scene --bodies 24 --floor mesh --sweep substeps --values 8,16,32
-        newton-cli scene --size 0.016 --floor mesh --sweep floor --values mesh,ground
+        newton-lab-cli scene --bodies 24 --floor mesh --sweep substeps --values 8,16,32
+        newton-lab-cli scene --size 0.016 --floor mesh --sweep floor --values mesh,ground
     """
     spec = _spec_from(kwargs)
 
@@ -548,9 +550,15 @@ def probe_rest(timeout, **kwargs):
 def probe_bounce(timeout, **kwargs):
     """Drop one body and measure the rebound against an elastic ideal.
 
-    The ideal is restitution^2 of the drop height. Expect it to be missed by
-    orders of magnitude on this build: mujoco and vbd contain zero references
-    to restitution, so the control reaches the model and nothing reads it.
+    The ideal is restitution^2 of the drop height, and how close a build gets
+    depends on which route the value took. `restitution_route` says: "field"
+    for the solvers that read shape_material_restitution, "mujoco_solref" for
+    MuJoCo, which references restitution nowhere and instead gets a contact
+    dampratio written after construction, and null for a solver that ignores
+    it - VBD, which is reported rather than left looking like a dead setting.
+
+    MuJoCo lands near the ideal; XPBD responds weakly, a few percent of the
+    fall. Both are correct answers about different mechanisms, not a ranking.
     """
     # 0.8 only when --restitution was not given at all. An explicit 0 is a
     # legitimate measurement - it is the no-bounce baseline every other value

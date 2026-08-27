@@ -12,7 +12,7 @@ replaced is **the throwaway script**: the twenty lines someone writes to answer
 one question, gets subtly wrong, and then reasons from.
 
 ```
-newton-cli  (ordinary Python 3.10+, click, prompt_toolkit)
+newton-lab-cli  (ordinary Python 3.10+, click, prompt_toolkit)
      |
      |  one JSON request in, one JSON result out, per command
      v
@@ -146,7 +146,7 @@ Three layers, matching what Newton Lab itself does:
 
 1. **`test_core.py`** - the scene spec, sweeps, session, backend discovery and
    log folding, in an ordinary Python. 51 tests, under a second.
-2. **`test_full_e2e.py`** - the real engine through the installed `newton-cli`.
+2. **`test_full_e2e.py`** - the real engine through the installed `newton-lab-cli`.
    29 tests, ~4 minutes. **Does not skip when the engine is missing.**
 3. **By hand** - the REPL, and anything where the number matters more than the
    assertion.
@@ -299,7 +299,7 @@ decision this harness can make for you.
 newton-lab/agent-harness/
 ├── NEWTON.md                      this file
 ├── setup.py                       cli-anything-newton-lab, entry points
-│                                    cli-anything-newton-lab and newton-cli
+│                                    cli-anything-newton-lab and newton-lab-cli
 ├── examples/                      shell workflows, runnable as written
 └── cli_anything/                  namespace package - NO __init__.py
     └── newton/

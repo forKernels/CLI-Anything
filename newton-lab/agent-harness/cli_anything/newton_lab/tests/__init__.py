@@ -1,1 +1,1 @@
-"""newton-cli tests."""
+"""newton-lab-cli tests."""
