@@ -118,13 +118,33 @@ Floor kind is the parameter that matters most and the one nobody varies by hand:
 |---|---|
 | `ground` | newton's analytic half-space. Infinite, exact, holds a pile |
 | `plane` | a finite analytic plane - placeable, so one per storey |
-| `mesh` | an exact triangle surface. The default a Blender COLLIDER gets, and the one that loses bodies |
+| `mesh` | an exact triangle surface. The default a Blender COLLIDER gets, and the one that loses bodies. Flat unless given `--floor-thickness` |
 | `box` | a genuine solid slab, top face at z=0 |
 | `none` | nothing - free fall, for confirming a retention number is about the floor |
+
+**`--floor-thickness` is the one to try first**, and it is a property of the
+mesh floor rather than a separate kind. A FLAT mesh collider is refused by
+MuJoCo's contact generator, which drops the whole scene onto newton's pipeline
+and its size floor; a solid one is accepted. Measured, 32 boxes at 16 mm, only
+the thickness varying:
+
+```
+ thickness  planar  generator   retained     mean z
+         0    True     newton      0/32     -15.9721
+      0.05   False     mujoco     32/32      +0.0031
+       0.2   False     mujoco     32/32      +0.0029
+```
+
+`--floor box` does not answer this: it is an analytic primitive through
+`sim.add_box_collider`, so it tests whether a SOLID helps, not whether a solid
+MESH does - which is the question a Solidify modifier asks.
 
 **Use `--sweep`.** A single run answers almost nothing here:
 
 ```bash
+# is it flat?            thickness, and nothing else, decides the generator
+newton-lab-cli scene --floor mesh --size 0.016 --bodies 32 \
+    --sweep floor_thickness --values 0,0.05,0.2
 # is it tunnelling?      substeps cure tunnelling and nothing else
 newton-lab-cli scene --floor mesh --size 0.016 --sweep substeps --values 8,16,32
 # is it the size floor?  below a threshold, nothing helps but scale
@@ -132,6 +152,13 @@ newton-lab-cli scene --floor mesh --sweep size --values 0.016,0.018,0.026
 # is it the collider?    the same bodies on four different floors
 newton-lab-cli scene --size 0.016 --sweep floor --values mesh,ground,plane,box
 ```
+
+A value the ENGINE refuses becomes a row carrying its error rather than ending
+the run - forcing `--contacts mujoco` onto a flat mesh floor is correctly
+refused, and that refusal is worth nothing without the rows either side of it.
+The result carries `ran` and `refused`; the exit code is non-zero only when
+nothing ran at all. A value that fails VALIDATION is still fatal, and is caught
+before any run starts.
 
 ### `probe` - one question, one number
 

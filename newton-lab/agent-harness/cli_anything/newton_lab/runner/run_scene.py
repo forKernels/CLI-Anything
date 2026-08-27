@@ -40,7 +40,11 @@ def _add_floor(sim, wp, newton, builder, spec):
                so a scene can have one per storey.
     * mesh   - an exact triangle surface. The default a Blender COLLIDER gets,
                the only one that can carry an arbitrary shape, and the one
-               that loses bodies under load and below the size floor.
+               that loses bodies under load and below the size floor. Flat by
+               default; --floor-thickness makes it a closed box mesh, which is
+               a different collider in the one way that decides the outcome -
+               MuJoCo refuses to generate contacts for a PLANAR mesh and a
+               solid one it accepts.
     * box    - a genuine solid slab, top face at z=0. Included because "a mesh
                is a surface, a primitive is a solid" is the obvious
                explanation for the mesh floor's failure and it is WRONG: a
@@ -85,18 +89,37 @@ def _add_floor(sim, wp, newton, builder, spec):
                 "analytic": True, "finite": True, "size": size,
                 "thickness": thickness}
 
-    verts, tris = grid(int(spec["floor_segments"]), 0.0, size=size, up=True)
+    # A mesh floor, flat or solid. THICKNESS is the whole difference between
+    # the configuration that loses 16 mm props and the one that holds them,
+    # and until this option existed the harness could build only the first -
+    # while its own warning told the user to build the second. `box` is not
+    # that configuration: it is an analytic primitive through
+    # sim.add_box_collider, so it answers "is a solid better" and not "is a
+    # solid MESH better", which is the question a Solidify modifier asks.
+    thickness = float(spec["floor_thickness"])
+    if thickness > 0.0:
+        # Top face at z=0, matching every other floor kind, so resting heights
+        # stay comparable across a sweep. geom.box is outward-wound already; a
+        # floor wound the wrong way swallows everything silently.
+        verts, tris = box((size, size, thickness))
+        verts = verts.copy()
+        verts[:, 2] -= thickness * 0.5
+    else:
+        verts, tris = grid(int(spec["floor_segments"]), 0.0, size=size, up=True)
     sim.add_collider(builder, wp, newton, verts, tris, friction=friction)
 
     # Whether MuJoCo would call this mesh planar decides which contact
     # generator the WHOLE scene uses, and with it the mesh-contact size floor.
     # tags.mesh_is_planar is newton's own test mirrored, so asking it here is
-    # the same question a bake asks - not a guess about a flat floor.
+    # the same question a bake asks - not a guess about a flat floor. A closed
+    # box is not planar, which is exactly why thickness changes the answer.
     tags = sys.modules.get("nl.tags")
     planar = bool(tags.mesh_is_planar(verts)) if tags else True
 
     return {"kind": "mesh", "call": "sim.add_collider", "analytic": False,
             "finite": True, "size": size,
+            "thickness": thickness,
+            "solid": thickness > 0.0,
             "triangles_before_subdivision": int(len(tris)),
             "planar": planar,
             "note": "sim.add_collider subdivides the collision copy; VBD "

@@ -83,12 +83,13 @@ newton-lab-cli --json info check     # runs no simulation; names any wrong setti
 | `--size M` | Prop size in metres [0.1] |
 | `--layout` | grid (sparse layer), column (stacked), spread [grid] |
 | `--floor` | ground, plane, mesh, box, none [ground] |
+| `--floor-thickness M` | thickness for a `mesh` floor [0, flat]. Above zero it is a solid box mesh, which MuJoCo's contact generator accepts where it REFUSES a flat one |
 | `--solver` | AUTO, VBD, MUJOCO, XPBD, STYLE3D [MUJOCO] |
 | `--contacts` | auto, mujoco, newton - which contact generator [auto] |
 | `--substeps N` | Substeps per frame [8] |
 | `--frames N` | Frames [48] |
 | `--njmax`, `--nconmax` | MuJoCo buffer sizes; unset, sim.py sizes them |
-| `--sweep F --values a,b,c` | The same scene with one field varied |
+| `--sweep F --values a,b,c` | The same scene with one field varied. A value the engine REFUSES becomes a row carrying its error, not the end of the run |
 | `--per-frame` | Include the per-frame z trace |
 
 ### probe - one question, one number
@@ -115,9 +116,15 @@ default density for a whole release.
 
 ### My props fall through the floor
 
-Three sweeps, in this order. Each rules out one cause.
+Four sweeps. **Start with the first** - it is the commonest cause and the only
+one with a one-word cure.
 
 ```bash
+# is the floor FLAT? a planar mesh collider is refused by MuJoCo's contact
+# generator, so the whole scene falls back to newton's, which has a size floor
+newton-lab-cli scene --bodies 32 --size 0.016 --floor mesh \
+    --sweep floor_thickness --values 0,0.05,0.2
+
 # tunnelling? substeps cure tunnelling and nothing else
 newton-lab-cli scene --bodies 12 --size 0.016 --floor mesh \
     --sweep substeps --values 8,16,32
@@ -130,6 +137,20 @@ newton-lab-cli scene --bodies 12 --floor mesh \
 newton-lab-cli scene --bodies 12 --size 0.016 \
     --sweep floor --values mesh,ground,plane,box
 ```
+
+The first sweep reads:
+
+```
+ thickness  planar  generator   retained     mean z
+         0    True     newton      0/32     -15.9721
+      0.05   False     mujoco     32/32      +0.0031
+       0.2   False     mujoco     32/32      +0.0029
+```
+
+Same props, same substeps, same solver. **Thickness is the whole difference**,
+and in Blender it is a Solidify modifier. Note that `--floor box` does NOT
+answer this question: it is an analytic primitive, so it tests whether a SOLID
+helps and not whether a solid MESH does.
 
 ### The solver went non-finite - is it really the solver?
 
@@ -174,7 +195,9 @@ the solver and the value.
    too-small value and mujoco_warp rounds it again, so requested and effective
    are different facts. `nconmax` appears as `naconmax` on the live object.
 7. **Never report a single run as a finding.** Use `--sweep` on the parameter
-   that would distinguish the causes, and compare.
+   that would distinguish the causes, and compare. Read `ran` and `refused`:
+   a refused value is a row with an `error` instead of a `result`, and the
+   refusal is often the finding. Exit is non-zero only if NOTHING ran.
 8. `scene` and `probe` take minutes, not seconds - the engine compiles Warp
    kernels on first use. Raise `--timeout` for large sweeps.
 9. Exit code 0 on success. Errors are JSON on stdout under `--json`, plain text

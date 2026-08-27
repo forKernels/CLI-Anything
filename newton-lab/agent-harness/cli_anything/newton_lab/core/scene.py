@@ -26,6 +26,17 @@ DEFAULTS = {
     "floor": "ground",
     "floor_size": 20.0,
     "floor_segments": 8,
+    # Metres of thickness given to a `mesh` floor. 0 is a flat grid, which is
+    # what a Blender Plane is and what this harness built exclusively until
+    # now - and it is the WRONG default for measuring small props, because a
+    # flat mesh collider is refused by MuJoCo's contact generator and drops the
+    # whole scene onto newton's pipeline, which has a size floor. Above zero
+    # the floor becomes a closed box mesh, which is the configuration Newton
+    # Lab 0.31.0's fix is about and the one it tells buyers to build.
+    #
+    # Kept at 0 anyway: the flat floor is the shape people actually model, so
+    # it stays the default and the thickness is the thing swept.
+    "floor_thickness": 0.0,
     "solver": "MUJOCO",
     "contacts": "auto",
     "frames": 48,
@@ -88,6 +99,19 @@ def validate(spec):
         raise SpecError("fps must be positive")
     if not 0.0 <= float(spec["restitution"]) <= 1.0:
         raise SpecError("restitution must be between 0 and 1")
+    if float(spec["floor_thickness"]) < 0:
+        raise SpecError("floor_thickness cannot be negative")
+    if float(spec["floor_thickness"]) > 0 and spec["floor"] != "mesh":
+        # Refused rather than ignored. `box` is already a solid and `ground`
+        # and `plane` are analytic half-spaces with no thickness to give, so a
+        # thickness on any of them is a request the run cannot honour - and a
+        # silently ignored floor setting is exactly the class of failure this
+        # harness exists to catch in newton.
+        raise SpecError(
+            f"floor_thickness applies to floor=mesh; floor={spec['floor']!r} "
+            f"is analytic and has no thickness. Use floor=box for a solid "
+            f"primitive, or floor=mesh with a thickness for a solid MESH."
+        )
 
     # VBD is the only solver that sees cloth, and this harness builds no
     # cloth, so a VBD scene here is rigid-only on purpose - it is how the

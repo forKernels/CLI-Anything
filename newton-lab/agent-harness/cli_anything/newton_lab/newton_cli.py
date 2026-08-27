@@ -110,27 +110,34 @@ def call(command, payload, timeout=900):
     return data
 
 
+def _error_payload(exc):
+    """One engine failure, as a dict. Shared so a swept refusal and a fatal
+    one carry identical fields - an agent should not have to tell them apart
+    by shape, only by where the dict appears."""
+    error = exc.result.get("error", {})
+    return {
+        "error": error.get("message"),
+        "type": error.get("type"),
+        "engine_notes": exc.result.get("engine_notes", []),
+        "traceback": error.get("traceback"),
+    }
+
+
 def handle_error(func):
     def wrapper(*args, **kwargs):
         try:
             return func(*args, **kwargs)
         except backend.EngineError as exc:
-            error = exc.result.get("error", {})
-            payload = {
-                "error": error.get("message"),
-                "type": error.get("type"),
-                "engine_notes": exc.result.get("engine_notes", []),
-                "traceback": error.get("traceback"),
-            }
+            payload = _error_payload(exc)
             if _json_output:
                 click.echo(json.dumps(payload, indent=2, default=str))
             else:
-                click.echo(f"Engine error: {error.get('type')}: "
-                           f"{error.get('message')}", err=True)
+                click.echo(f"Engine error: {payload['type']}: "
+                           f"{payload['error']}", err=True)
                 for note in payload["engine_notes"]:
                     click.echo(f"  engine: {note}", err=True)
                 if _show_log:
-                    click.echo(error.get("traceback", ""), err=True)
+                    click.echo(payload.get("traceback") or "", err=True)
             if not _repl_mode:
                 sys.exit(1)
         except (FileNotFoundError, ValueError, RuntimeError,
@@ -363,6 +370,12 @@ def scene_options(fn):
                      help="Floor extent in metres [20]."),
         click.option("--floor-segments", type=int, default=None,
                      help="Mesh floor grid resolution [8]."),
+        click.option("--floor-thickness", type=float, default=None,
+                     help="Metres of thickness for a `mesh` floor [0, flat]. "
+                          "Above zero it becomes a closed box mesh, which "
+                          "MuJoCo's contact generator accepts where it "
+                          "REFUSES a flat one - the difference between losing "
+                          "16 mm props and holding them. Sweep it."),
         click.option("--solver", default=None,
                      type=click.Choice(scene_mod.SOLVERS, case_sensitive=False),
                      help="AUTO, VBD, MUJOCO, XPBD, STYLE3D [MUJOCO]."),
@@ -447,18 +460,54 @@ def scene(sweep_field, values, timeout, **kwargs):
     specs = scene_mod.sweep(spec, sweep_field, _parse_values(values))
     runs = []
     for variant in specs:
-        data = call("scene", {"scene": variant}, timeout=timeout)
-        runs.append({"value": variant[sweep_field], "result": data})
-        if not _json_output:
-            click.echo(f"{sweep_field}={variant[sweep_field]}: "
-                       f"{scene_mod.summarise(data)}")
-            _echo_notes(data, indent="    ")
+        value = variant[sweep_field]
+        # A value the ENGINE refuses is a row, not the end of the run. The
+        # whole point of a sweep is the comparison, and one raising value used
+        # to abort it and return a single error - so
+        # `--sweep contacts --values auto,mujoco,newton` on a flat mesh floor
+        # threw away the `auto` result it had already paid minutes for, to
+        # report MuJoCo's refusal of a planar mesh collider. That refusal is
+        # itself a finding, and it is worth nothing without the rows either
+        # side of it.
+        #
+        # SPEC errors are deliberately still fatal, and raised by
+        # scene_mod.sweep before any value runs: a typo or an impossible
+        # combination costs nothing to catch and the user wants it now, not
+        # after four runs.
+        try:
+            data = call("scene", {"scene": variant}, timeout=timeout)
+        except backend.EngineError as exc:
+            runs.append({"value": value, "error": _error_payload(exc)})
+            if not _json_output:
+                err = runs[-1]["error"]
+                click.echo(f"{sweep_field}={value}: REFUSED "
+                           f"{err['type']}: {err['error']}")
+        else:
+            runs.append({"value": value, "result": data})
+            if not _json_output:
+                click.echo(f"{sweep_field}={value}: {scene_mod.summarise(data)}")
+                _echo_notes(data, indent="    ")
 
-    payload = {"sweep": sweep_field, "runs": runs}
+    ran = [r for r in runs if "result" in r]
+    payload = {
+        "sweep": sweep_field,
+        "runs": runs,
+        "ran": len(ran),
+        "refused": len(runs) - len(ran),
+    }
     get_session().record(f"scene --sweep {sweep_field}", spec,
-                         {"values": [r["value"] for r in runs]})
+                         {"values": [r["value"] for r in runs],
+                          "refused": payload["refused"]})
     if _json_output:
         output(payload)
+    elif payload["refused"]:
+        click.echo(f"\n{payload['ran']} ran, {payload['refused']} refused by "
+                   f"the engine.")
+
+    # Non-zero only when NOTHING ran. A sweep that deliberately includes a
+    # configuration the engine rejects has still answered its question.
+    if not ran and not _repl_mode:
+        sys.exit(1)
 
 
 def _echo_notes(data, indent="  "):

@@ -103,6 +103,36 @@ class TestSceneSpec:
         with pytest.raises(scene_mod.SpecError):
             scene_mod.sweep(scene_mod.build(), "gravitas", [1])
 
+    def test_floor_thickness_defaults_to_flat(self):
+        # The flat floor is what people model, so it stays the default even
+        # though it is the one that loses small props.
+        assert scene_mod.build()["floor_thickness"] == 0.0
+
+    def test_a_mesh_floor_takes_a_thickness(self):
+        spec = scene_mod.build(floor="mesh", floor_thickness=0.05)
+        assert spec["floor_thickness"] == 0.05
+
+    def test_thickness_on_an_analytic_floor_is_refused_not_ignored(self):
+        # ground and plane are half-spaces and box is already solid, so a
+        # thickness on any of them cannot be honoured. Refusing beats
+        # ignoring: a silently dropped floor setting is the exact failure
+        # mode this harness exists to catch in newton.
+        for kind in ("ground", "plane", "box"):
+            with pytest.raises(scene_mod.SpecError):
+                scene_mod.build(floor=kind, floor_thickness=0.1)
+
+    def test_negative_thickness_is_refused(self):
+        with pytest.raises(scene_mod.SpecError):
+            scene_mod.build(floor="mesh", floor_thickness=-0.05)
+
+    def test_thickness_is_sweepable(self):
+        # The sweep this exists for: one command that shows a flat mesh floor
+        # losing 16 mm props and a solid one holding them.
+        specs = scene_mod.sweep(
+            scene_mod.build(floor="mesh", size=0.016),
+            "floor_thickness", [0.0, 0.05, 0.2])
+        assert [s["floor_thickness"] for s in specs] == [0.0, 0.05, 0.2]
+
 
 class TestSummarise:
     def _result(self, **result):
@@ -284,3 +314,68 @@ class TestValueParsing:
         # The field name does not decide the type - `size` takes floats and
         # `floor` takes names - so each value is typed on its own.
         assert self._parse(" 8 , 0.5 , mesh ,") == [8, 0.5, "mesh"]
+
+
+class TestSweepSurvivesARefusal:
+    """A value the engine refuses is a row, not the end of the sweep.
+
+    `--sweep contacts --values auto,mujoco,newton` on a flat mesh floor used
+    to return one error object: MuJoCo correctly refuses to generate contacts
+    for a planar mesh collider, and that refusal threw away the `auto` run
+    already paid for. The refusal is itself a finding and is worth nothing
+    without the rows either side of it.
+    """
+
+    def _run(self, monkeypatch, refuse):
+        from click.testing import CliRunner
+        from cli_anything.newton_lab import newton_cli
+
+        def fake_call(command, payload, timeout=900):
+            value = payload["scene"]["contacts"]
+            if value in refuse:
+                raise backend.EngineError(
+                    "refused",
+                    {"error": {"message": f"{value} is not supported here",
+                               "type": "ValueError", "traceback": "..."},
+                     "engine_notes": []},
+                )
+            return {"result": {"retained": 1, "lost": 0,
+                               "nonfinite_frame": None, "lowest_z_final": 0.05},
+                    "run": {"solver": "SolverMuJoCo", "substeps": 8},
+                    "warnings": []}
+
+        monkeypatch.setattr(newton_cli, "call", fake_call)
+        monkeypatch.setattr(newton_cli, "_session", None, raising=False)
+        with tempfile.TemporaryDirectory() as d:
+            monkeypatch.setattr(
+                newton_cli, "get_session",
+                lambda: Session(os.path.join(d, "s.json")))
+            result = CliRunner().invoke(
+                newton_cli.cli,
+                ["--json", "scene", "--floor", "mesh",
+                 "--sweep", "contacts", "--values", "auto,mujoco,newton"],
+            )
+        return result
+
+    def test_the_values_either_side_survive(self, monkeypatch):
+        result = self._run(monkeypatch, refuse={"mujoco"})
+        assert result.exit_code == 0, result.output
+        payload = json.loads(result.output)
+        assert payload["ran"] == 2 and payload["refused"] == 1
+        assert [r["value"] for r in payload["runs"]] == [
+            "auto", "mujoco", "newton"]
+
+    def test_the_refusal_is_reported_in_place(self, monkeypatch):
+        payload = json.loads(self._run(monkeypatch, refuse={"mujoco"}).output)
+        refused = [r for r in payload["runs"] if "error" in r]
+        assert len(refused) == 1
+        # Same field names a fatal error carries, so an agent tells the two
+        # apart by where the dict is rather than by its shape.
+        assert refused[0]["error"]["type"] == "ValueError"
+        assert "not supported" in refused[0]["error"]["error"]
+
+    def test_a_sweep_that_ran_nothing_is_a_failure(self, monkeypatch):
+        # Rows for everything is not the same as an answer. If no value ran,
+        # the sweep answered nothing and must not exit 0.
+        result = self._run(monkeypatch, refuse={"auto", "mujoco", "newton"})
+        assert result.exit_code == 1
